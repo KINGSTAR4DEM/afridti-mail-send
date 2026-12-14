@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 export default function SendPage() {
   const [fromName, setFromName] = useState('Afridti Team');
@@ -10,8 +10,14 @@ export default function SendPage() {
   const [template, setTemplate] = useState('Business Proposal');
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(false);
+  const [contacts, setContacts] = useState([]);
+  const [newContact, setNewContact] = useState('');
   const presets = ['info@afridti.com','hello@afridti.com','support@afridti.com','sales@afridti.com','partnerships@afridti.com'];
   const templates = {'Business Proposal':'Dear Sir/Madam,\n\nI hope this email finds you well.\n\nI am writing on behalf of Afridti to explore a business opportunity...','Partnership Inquiry':'Hello,\n\nWe at Afridti would like to discuss a potential partnership...','Client Follow-up':'Hello,\n\nThank you for your time. Following up on...','Invoice / Payment':'Dear Client,\n\nPlease find details regarding your invoice / payment...','Meeting Request':'Hello,\n\nI would like to request a meeting to discuss...','General Business':''};
+  useEffect(()=>{ try{ setContacts(JSON.parse(localStorage.getItem('afridti_contacts')||'[]')); }catch{} },[]);
+  function saveContact(email){ if(!email||contacts.includes(email)) return; const c=[email,...contacts].slice(0,20); setContacts(c); localStorage.setItem('afridti_contacts', JSON.stringify(c)); }
+  function addContact(){ if(!newContact.includes('@')) return; saveContact(newContact.trim()); setNewContact(''); }
+  function removeContact(email){ const c=contacts.filter(x=>x!==email); setContacts(c); localStorage.setItem('afridti_contacts', JSON.stringify(c)); }
   async function send() {
     if (!to || !subject || !message) { setStatus('❌ Please fill To, Subject and Message'); return; }
     if (!fromEmail.toLowerCase().endsWith('@afridti.com')) { setStatus('❌ From must end with @afridti.com'); return; }
@@ -19,8 +25,14 @@ export default function SendPage() {
     try {
       const res = await fetch('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ fromName, fromEmail, to, subject, message, template }) });
       const d = await res.json();
-      setStatus(d.success ? '✅ Email sent successfully!' : '❌ ' + (d.error?.message || 'Failed'));
-      if (d.success) { setTo(''); setSubject(''); setMessage(''); }
+      if (d.success) {
+        setStatus('✅ Email sent successfully!');
+        saveContact(to.trim());
+        const hist = JSON.parse(localStorage.getItem('afridti_history')||'[]');
+        hist.unshift({ to, subject, template, fromEmail, date: new Date().toLocaleString(), message });
+        localStorage.setItem('afridti_history', JSON.stringify(hist.slice(0,100)));
+        setTo(''); setSubject(''); setMessage('');
+      } else setStatus('❌ ' + (d.error?.message || 'Failed'));
     } catch { setStatus('❌ Network error. Try again.'); }
     setLoading(false);
   }
@@ -28,10 +40,14 @@ export default function SendPage() {
   const input = { width:'100%', padding:14, borderRadius:12, border:'1px solid #E2E8F0', fontSize:15, boxSizing:'border-box', background:'#fff' };
   return (
     <div style={{ minHeight:'100vh', background:'#F1F5F9', fontFamily:'Arial, sans-serif', padding:'0 0 30px' }}>
-      <div style={{ background:'#0A0F1E', color:'#fff', padding:'16px 20px' }}><div style={{ maxWidth:640, margin:'0 auto', display:'flex', justifyContent:'space-between', alignItems:'center' }}><Link href="/" style={{ color:'#fff', textDecoration:'none', fontWeight:900, fontSize:19 }}>AFRIDTI<span style={{ color:'#F5A623' }}>.</span></Link><span style={{ fontSize:12, background:'#1A2338', padding:'6px 10px', borderRadius:20 }}>Business Mail</span></div></div>
+      <div style={{ background:'#0A0F1E', color:'#fff', padding:'16px 20px' }}><div style={{ maxWidth:640, margin:'0 auto', display:'flex', justifyContent:'space-between', alignItems:'center' }}><Link href="/" style={{ color:'#fff', textDecoration:'none', fontWeight:900, fontSize:19 }}>AFRIDTI<span style={{ color:'#F5A623' }}>.</span></Link><Link href="/history" style={{ fontSize:12, background:'#F5A623', color:'#000', padding:'7px 12px', borderRadius:20, textDecoration:'none', fontWeight:'bold' }}>📜 History</Link></div></div>
       <div style={{ maxWidth:640, margin:'20px auto 0', padding:'0 16px' }}>
         <h1 style={{ fontSize:24, margin:'0 0 4px', color:'#0A0F1E' }}>Compose Email</h1><p style={{ color:'#64748B', fontSize:14, margin:'0 0 18px' }}>Send professional business email from @afridti.com</p>
         <div style={{ background:'#fff', borderRadius:20, padding:20 }}>
+          <label style={label}>👥 SAVED CONTACTS</label>
+          {contacts.length===0 && <p style={{ fontSize:13, color:'#94A3B8', margin:'0 0 8px' }}>No contacts yet. Send an email and it will save automatically.</p>}
+          <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:8 }}>{contacts.map(c=><span key={c} style={{ display:'flex', alignItems:'center', background:'#EFF6FF', borderRadius:20, padding:'4px 4px 4px 10px', fontSize:12, fontWeight:'bold' }}><span onClick={()=>setTo(c)} style={{ cursor:'pointer' }}>{c}</span><span onClick={()=>removeContact(c)} style={{ cursor:'pointer', marginLeft:6, background:'#fff', borderRadius:'50%', width:20, height:20, display:'flex', alignItems:'center', justifyContent:'center' }}>✕</span></span>)}</div>
+          <div style={{ display:'flex', gap:6, marginBottom:16 }}><input style={{...input, flex:1}} value={newContact} onChange={e=>setNewContact(e.target.value)} placeholder="Add contact email..." /><button onClick={addContact} style={{ padding:'0 16px', borderRadius:12, background:'#0A0F1E', color:'#fff', border:'none', fontWeight:'bold', cursor:'pointer' }}>+ Add</button></div>
           <label style={label}>YOUR NAME / COMPANY</label><input style={{...input, marginBottom:14}} value={fromName} onChange={e=>setFromName(e.target.value)} placeholder="Afridti Team" />
           <label style={label}>FROM EMAIL</label><input style={{...input, marginBottom:8}} value={fromEmail} onChange={e=>setFromEmail(e.target.value)} placeholder="info@afridti.com" />
           <div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:14 }}>{presets.map(p=><button key={p} onClick={()=>setFromEmail(p)} style={{ padding:'7px 11px', borderRadius:20, border: fromEmail===p?'2px solid #0A0F1E':'1px solid #E2E8F0', background: fromEmail===p?'#0A0F1E':'#fff', color: fromEmail===p?'#fff':'#334155', fontSize:12, cursor:'pointer', fontWeight:'bold' }}>{p}</button>)}</div>
