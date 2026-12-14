@@ -12,27 +12,41 @@ export default function SendPage() {
   const [loading, setLoading] = useState(false);
   const [contacts, setContacts] = useState([]);
   const [newContact, setNewContact] = useState('');
+  const [attachment, setAttachment] = useState(null);
+  const [attachmentName, setAttachmentName] = useState('');
   const presets = ['info@afridti.com','hello@afridti.com','support@afridti.com','sales@afridti.com','partnerships@afridti.com'];
   const templates = {'Business Proposal':'Dear Sir/Madam,\n\nI hope this email finds you well.\n\nI am writing on behalf of Afridti to explore a business opportunity...','Partnership Inquiry':'Hello,\n\nWe at Afridti would like to discuss a potential partnership...','Client Follow-up':'Hello,\n\nThank you for your time. Following up on...','Invoice / Payment':'Dear Client,\n\nPlease find details regarding your invoice / payment...','Meeting Request':'Hello,\n\nI would like to request a meeting to discuss...','General Business':''};
   useEffect(()=>{ try{ setContacts(JSON.parse(localStorage.getItem('afridti_contacts')||'[]')); }catch{} },[]);
   function saveContact(email){ if(!email||contacts.includes(email)) return; const c=[email,...contacts].slice(0,20); setContacts(c); localStorage.setItem('afridti_contacts', JSON.stringify(c)); }
   function addContact(){ if(!newContact.includes('@')) return; saveContact(newContact.trim()); setNewContact(''); }
   function removeContact(email){ const c=contacts.filter(x=>x!==email); setContacts(c); localStorage.setItem('afridti_contacts', JSON.stringify(c)); }
+  function handleFile(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    if(file.size > 5 * 1024 * 1024){ setStatus('❌ File too big. Max 5MB'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAttachment({ filename: file.name, content: reader.result.split(',')[1] });
+      setAttachmentName(file.name);
+      setStatus('✅ File ready: ' + file.name);
+    };
+    reader.readAsDataURL(file);
+  }
   async function send() {
     if (!to || !subject || !message) { setStatus('❌ Please fill To, Subject and Message'); return; }
     if (!fromEmail.toLowerCase().endsWith('@afridti.com')) { setStatus('❌ From must end with @afridti.com'); return; }
     setLoading(true); setStatus('Sending...');
     try {
-      const res = await fetch('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ fromName, fromEmail, to, subject, message, template }) });
+      const res = await fetch('/api/send', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ fromName, fromEmail, to, subject, message, template, attachments: attachment ? [attachment] : [] }) });
       const d = await res.json();
       if (d.success) {
         setStatus('✅ Email sent successfully!');
         saveContact(to.trim());
         const hist = JSON.parse(localStorage.getItem('afridti_history')||'[]');
-        hist.unshift({ to, subject, template, fromEmail, date: new Date().toLocaleString(), message });
+        hist.unshift({ to, subject, template, fromEmail, date: new Date().toLocaleString(), message, attachmentName });
         localStorage.setItem('afridti_history', JSON.stringify(hist.slice(0,100)));
-        setTo(''); setSubject(''); setMessage('');
-      } else setStatus('❌ ' + (d.error?.message || 'Failed'));
+        setTo(''); setSubject(''); setMessage(''); setAttachment(null); setAttachmentName('');
+      } else setStatus('❌ ' + (d.error?.message || d.error || 'Failed'));
     } catch { setStatus('❌ Network error. Try again.'); }
     setLoading(false);
   }
@@ -55,6 +69,9 @@ export default function SendPage() {
           <label style={label}>SUBJECT</label><input style={{...input, marginBottom:14}} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="e.g. Business Proposal - Afridti" />
           <label style={label}>EMAIL TYPE</label><div style={{ display:'flex', gap:6, flexWrap:'wrap', marginBottom:14 }}>{Object.keys(templates).map(t=><button key={t} onClick={()=>{setTemplate(t); if(templates[t]) setMessage(templates[t]);}} style={{ padding:'8px 12px', borderRadius:20, border: template===t?'2px solid #F5A623':'1px solid #E2E8F0', background: template===t?'#FFF7E6':'#fff', fontSize:13, cursor:'pointer', fontWeight:'bold' }}>{t}</button>)}</div>
           <label style={label}>MESSAGE</label><textarea style={{...input, height:180, lineHeight:1.6}} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Write your professional message here..." />
+          <label style={{...label, marginTop:14}}>📎 ATTACH FILE (Max 5MB - PDF, Image, Doc)</label>
+          <input type="file" onChange={handleFile} style={{...input, marginBottom:6, padding:10}} />
+          {attachmentName && <p style={{fontSize:13, color:'#059669', margin:'0 0 10px', fontWeight:'bold'}}>✅ Attached: {attachmentName} <span onClick={()=>{setAttachment(null); setAttachmentName('')}} style={{color:'red', cursor:'pointer'}}> ✕ Remove</span></p>}
           <button onClick={send} disabled={loading} style={{ width:'100%', padding:16, background: loading?'#94A3B8':'#0A0F1E', color:'#fff', border:'none', borderRadius:14, fontSize:16, fontWeight:900, cursor:'pointer', marginTop:10 }}>{loading?'Sending...':'Send Email →'}</button>
           {status && <p style={{ textAlign:'center', fontWeight:'bold', fontSize:14, marginTop:14 }}>{status}</p>}
         </div>
